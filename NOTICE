@@ -1,0 +1,15 @@
+NOTICE
+
+AnythingRouter (anything-router)
+Copyright (c) 2026 Darshaan Anvekar
+Licensed under the MIT License.
+
+Upstream Attribution (No Endorsement Implied):
+- Companion for Mintplex-Labs/anything-llm (MIT License)
+  https://github.com/Mintplex-Labs/anything-llm
+- Clean-room architecture inspired by the multi-lane gateway concept in
+  dsh-our-free-model (MIT License), implemented from scratch with zero
+  external relays, zero telemetry/analytics calls, and zero self-updater logic.
+- Users may optionally pair Ebony-Vinyl/dsh-our-free-model (MIT License)
+  externally over local loopback HTTP (127.0.0.1:18902); no code from that
+  project is vendored or bundled, and no endorsement is implied.
