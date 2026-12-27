@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "Clearlane Companion",
+  "version": "1.0.0",
+  "description": "Local-first Clearlane AI side-panel & workspace clipper (127.0.0.1:18900).",
+  "permissions": ["sidePanel", "activeTab", "scripting"],
+  "host_permissions": ["http://127.0.0.1:18900/*"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
+  "action": {
+    "default_title": "Open Clearlane Side Panel"
+  }
+}

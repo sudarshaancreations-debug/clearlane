@@ -51,6 +51,7 @@ def test_primary_lane_success_and_reasoning_headers(make_test_app) -> None:
     captured_payloads: list[dict] = []
 
     with respx.mock(assert_all_called=False) as mock:
+
         def handler(request: httpx.Request) -> httpx.Response:
             captured_payloads.append(json.loads(request.content))
             return httpx.Response(
@@ -74,9 +75,9 @@ def test_primary_lane_success_and_reasoning_headers(make_test_app) -> None:
             headers={"X-Reasoning-Effort": "high"},
         )
         assert resp.status_code == 200
-        assert resp.headers["X-AnythingRouter-Lane"] == "primary-ollama"
-        assert resp.headers["X-AnythingRouter-Effort"] == "high"
-        assert resp.headers["X-AnythingRouter-Effort-Status"] == "applied"
+        assert resp.headers["X-Clearlane-Lane"] == "primary-ollama"
+        assert resp.headers["X-Clearlane-Effort"] == "high"
+        assert resp.headers["X-Clearlane-Effort-Status"] == "applied"
         assert captured_payloads[0]["think"] is True
         assert "reasoning_effort" not in captured_payloads[0]
 
@@ -116,7 +117,7 @@ def test_failover_on_429_and_circuit_breaker_cooldown_and_reset(make_test_app) -
             },
         )
         assert r1.status_code == 200
-        assert r1.headers["X-AnythingRouter-Lane"] == "secondary-openai"
+        assert r1.headers["X-Clearlane-Lane"] == "secondary-openai"
         assert secondary_payloads[0]["reasoning_effort"] == "low"
 
         # Request 2: primary returns 429 (failure 2 -> trips circuit breaker open)
@@ -125,7 +126,7 @@ def test_failover_on_429_and_circuit_breaker_cooldown_and_reset(make_test_app) -
             json={"model": "auto", "messages": [{"role": "user", "content": "hello again"}]},
         )
         assert r2.status_code == 200
-        assert r2.headers["X-AnythingRouter-Lane"] == "secondary-openai"
+        assert r2.headers["X-Clearlane-Lane"] == "secondary-openai"
         assert primary_route.call_count == 2
 
         # Request 3: primary circuit is OPEN, so primary must be skipped (call_count stays 2)
@@ -176,7 +177,7 @@ def test_sse_streaming_failover_before_first_byte(make_test_app) -> None:
             },
         )
         assert resp.status_code == 200
-        assert resp.headers["X-AnythingRouter-Lane"] == "secondary-openai"
+        assert resp.headers["X-Clearlane-Lane"] == "secondary-openai"
         assert b"hello " in resp.content
         assert b"[DONE]" in resp.content
 
@@ -211,7 +212,7 @@ def test_mid_stream_error_fails_cleanly_without_stitching(make_test_app) -> None
             },
         )
         assert resp.status_code == 200
-        assert resp.headers["X-AnythingRouter-Lane"] == "primary-ollama"
+        assert resp.headers["X-Clearlane-Lane"] == "primary-ollama"
         assert b"partial " in resp.content
         assert b"stream_interrupted" in resp.content
         assert b"should_not_stitch" not in resp.content

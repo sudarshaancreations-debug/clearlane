@@ -263,17 +263,11 @@ class RouterEngine:
     async def get_ofm_status(self) -> dict[str, Any]:
         """Probe external Our Free Model (OFM) loopback sidecar health without leaking secrets."""
         ofm_lane = self.db.query_one("SELECT * FROM lanes WHERE id = 'ofm-free'")
-        base_url = (
-            ofm_lane["base_url"]
-            if ofm_lane
-            else self.settings.ofm_base_url
-        ).rstrip("/")
+        base_url = (ofm_lane["base_url"] if ofm_lane else self.settings.ofm_base_url).rstrip("/")
         parsed = urlparse(base_url)
         health_url = f"{parsed.scheme}://{parsed.netloc}/health"
         loopback_ok = is_loopback_url(base_url)
-        api_key_configured = bool(
-            self.settings.ofm_api_key or read_env_secret("OFM_API_KEY")
-        )
+        api_key_configured = bool(self.settings.ofm_api_key or read_env_secret("OFM_API_KEY"))
 
         synced_models: list[str] = []
         if ofm_lane:
@@ -332,7 +326,7 @@ class RouterEngine:
                         "id": mid,
                         "object": "model",
                         "created": 1700000000,
-                        "owned_by": f"anything-router:{lane['id']}",
+                        "owned_by": f"clearlane:{lane['id']}",
                     }
                 )
         return {"object": "list", "data": models}
@@ -931,4 +925,3 @@ class RouterEngine:
                 "partial_content": "",
                 "alternatives": alts,
             }
-

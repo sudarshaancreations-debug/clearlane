@@ -17,6 +17,7 @@ from watchdog.observers import Observer
 
 from backend.config import Settings, read_env_secret
 from backend.db import Database, utc_now_iso
+from backend.rag_engine import RagEngine
 
 ALLOWED_EXTENSIONS = {".txt", ".md", ".pdf", ".csv", ".json", ".docx"}
 IGNORED_NAMES = {".DS_Store", "Thumbs.db", "desktop.ini"}
@@ -227,6 +228,14 @@ class _WatchdogHandler(FileSystemEventHandler):
         if not event.is_directory:
             self._schedule(Path(str(event.src_path)))
 
+    def on_deleted(self, event: FileSystemEvent) -> None:
+        if not event.is_directory and self.sync_service.rag_engine is not None:
+            resolved = Path(str(event.src_path)).resolve(strict=False)
+            self.sync_service.rag_engine.delete_document_vectors(
+                self.workspace_slug,
+                f"watch:{resolved}",
+            )
+
     def _schedule(self, file_path: Path) -> None:
         if self.sync_service.is_paused():
             return
@@ -259,10 +268,12 @@ class SyncService:
         db: Database,
         settings: Settings,
         client: AnythingLLMClient,
+        rag_engine: RagEngine | None = None,
     ) -> None:
         self.db = db
         self.settings = settings
         self.client = client
+        self.rag_engine = rag_engine
         self._observer: Observer | None = None
         self._loop: asyncio.AbstractEventLoop | None = None
 
@@ -440,6 +451,19 @@ class SyncService:
 
         if dry_run:
             return {"file_path": path_key, "sha256": sha256, "action": "dry_run_would_upload"}
+
+        if self.rag_engine is not None:
+            try:
+                await self.rag_engine.ingest_bytes(
+                    workspace_id=workspace_slug or "default",
+                    doc_key=f"watch:{path_key}",
+                    filename=resolved.name,
+                    raw_bytes=resolved.read_bytes(),
+                    source_type="watch",
+                    source_path_or_url=path_key,
+                )
+            except Exception:
+                pass
 
         result = await self.client.upload_document(resolved, workspace_slug)
         record_id = existing_path["id"] if existing_path else str(uuid.uuid4())

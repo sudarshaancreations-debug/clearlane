@@ -1,4 +1,4 @@
-"""Shared offline pytest fixtures for AnythingRouter."""
+"""Shared offline pytest fixtures for Clearlane."""
 
 from __future__ import annotations
 

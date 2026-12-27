@@ -3,9 +3,9 @@ requires = ["setuptools>=68.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "anything-router"
-version = "0.1.0"
-description = "Local-first OpenAI-compatible multi-lane AI gateway and RAG companion for AnythingLLM"
+name = "clearlane"
+version = "1.0.0"
+description = "Local-first OpenAI-compatible multi-lane AI gateway, workspace RAG engine, and agent companion for AnythingLLM"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.11"
@@ -18,9 +18,32 @@ dependencies = [
     "apscheduler>=3.10.4,<4.0.0",
     "watchdog>=5.0.0",
     "python-dotenv>=1.0.0",
+    "python-multipart>=0.0.12",
 ]
 
 [project.optional-dependencies]
+rag = [
+    "lancedb>=0.15.0",
+    "pypdf>=5.0.0",
+    "python-docx>=1.1.0",
+    "charset-normalizer>=3.4.0",
+    "beautifulsoup4>=4.12.0",
+    "html2text>=2024.2.26",
+]
+mcp = [
+    "mcp>=1.2.0",
+]
+search = [
+    "ddgs>=7.0.0",
+]
+exports = [
+    "fpdf2>=2.8.0",
+    "python-docx>=1.1.0",
+    "python-pptx>=1.0.0",
+]
+voice = [
+    "faster-whisper>=1.1.0",
+]
 dev = [
     "pytest>=8.0.0",
     "pytest-asyncio>=0.24.0",

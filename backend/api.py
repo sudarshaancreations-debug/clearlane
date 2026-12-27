@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
+from backend.api_v2 import create_v2_router
 from backend.config import Settings, is_loopback_url, read_env_secret
 from backend.db import Database, utc_now_iso
 from backend.model_tiers import (
@@ -172,9 +173,7 @@ def create_api_router() -> APIRouter:
         db: Database = services["db"]
         settings: Settings = services["settings"]
         lanes = db.query_all("SELECT * FROM lanes ORDER BY priority ASC, created_at ASC")
-        recent_logs = db.query_all(
-            "SELECT * FROM request_logs ORDER BY timestamp DESC LIMIT 20"
-        )
+        recent_logs = db.query_all("SELECT * FROM request_logs ORDER BY timestamp DESC LIMIT 20")
         sync_counts_rows = db.query_all(
             "SELECT status, COUNT(*) AS count FROM sync_hashes GROUP BY status"
         )
@@ -217,6 +216,7 @@ def create_api_router() -> APIRouter:
         request: Request,
         x_reasoning_effort: str | None = Header(default=None),
         x_block_public_free_pool: str | None = Header(default=None),
+        x_clearlane_privacy_mode: str | None = Header(default=None),
         services: dict[str, Any] = Depends(_get_services),
     ) -> Response:
         engine: RouterEngine = services["router_engine"]
@@ -229,44 +229,47 @@ def create_api_router() -> APIRouter:
             raise HTTPException(status_code=400, detail="Request body must be a JSON object")
 
         block_public: bool | None = None
-        if x_block_public_free_pool is not None:
-            block_public = x_block_public_free_pool.strip().lower() in ("1", "true", "yes")
+        priv_hdr = x_clearlane_privacy_mode or x_block_public_free_pool
+        if priv_hdr is not None:
+            block_public = priv_hdr.strip().lower() in ("1", "true", "yes")
 
         is_stream = bool(body.get("stream", False))
         try:
             if is_stream:
-                stream_gen, lane_id, effort, effort_status, is_free_pool = (
-                    await engine.route_chat_completion_stream(
-                        body=body,
-                        header_effort=x_reasoning_effort,
-                        block_public_free_pool=block_public,
-                    )
+                (
+                    stream_gen,
+                    lane_id,
+                    effort,
+                    effort_status,
+                    is_free_pool,
+                ) = await engine.route_chat_completion_stream(
+                    body=body,
+                    header_effort=x_reasoning_effort,
+                    block_public_free_pool=block_public,
                 )
                 return StreamingResponse(
                     stream_gen,
                     media_type="text/event-stream",
                     headers={
-                        "X-AnythingRouter-Lane": lane_id,
-                        "X-AnythingRouter-Effort": effort,
-                        "X-AnythingRouter-Effort-Status": effort_status,
-                        "X-AnythingRouter-Free-Pool": "true" if is_free_pool else "false",
+                        "X-Clearlane-Lane": lane_id,
+                        "X-Clearlane-Effort": effort,
+                        "X-Clearlane-Effort-Status": effort_status,
+                        "X-Clearlane-Free-Pool": "true" if is_free_pool else "false",
                         "Cache-Control": "no-cache",
                     },
                 )
-            data, lane_id, effort, effort_status, is_free_pool = (
-                await engine.route_chat_completion(
-                    body=body,
-                    header_effort=x_reasoning_effort,
-                    block_public_free_pool=block_public,
-                )
+            data, lane_id, effort, effort_status, is_free_pool = await engine.route_chat_completion(
+                body=body,
+                header_effort=x_reasoning_effort,
+                block_public_free_pool=block_public,
             )
             return JSONResponse(
                 content=data,
                 headers={
-                    "X-AnythingRouter-Lane": lane_id,
-                    "X-AnythingRouter-Effort": effort,
-                    "X-AnythingRouter-Effort-Status": effort_status,
-                    "X-AnythingRouter-Free-Pool": "true" if is_free_pool else "false",
+                    "X-Clearlane-Lane": lane_id,
+                    "X-Clearlane-Effort": effort,
+                    "X-Clearlane-Effort-Status": effort_status,
+                    "X-Clearlane-Free-Pool": "true" if is_free_pool else "false",
                 },
             )
         except ValueError as exc:
@@ -909,8 +912,7 @@ def create_api_router() -> APIRouter:
             wire_messages: list[dict[str, str]] = []
             if older:
                 recap_lines = [
-                    f"- {m['role']}: {m['content'][:160].replace(chr(10), ' ')}"
-                    for m in older[-8:]
+                    f"- {m['role']}: {m['content'][:160].replace(chr(10), ' ')}" for m in older[-8:]
                 ]
                 wire_messages.append(
                     {
@@ -1007,4 +1009,5 @@ def create_api_router() -> APIRouter:
             headers={"Cache-Control": "no-cache"},
         )
 
+    router.include_router(create_v2_router())
     return router

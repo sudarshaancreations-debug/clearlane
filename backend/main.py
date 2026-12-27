@@ -17,9 +17,12 @@ from fastapi.staticfiles import StaticFiles
 from backend.api import create_api_router
 from backend.config import Settings, read_env_secret
 from backend.db import Database
+from backend.mcp_manager import McpManager
+from backend.rag_engine import RagEngine
 from backend.router_engine import RouterEngine
 from backend.scheduler import SchedulerService
 from backend.sync_watcher import AnythingLLMClient, SyncService
+from backend.telegram_bridge import TelegramBridge
 from backend.webhooks import WebhookService
 
 
@@ -44,7 +47,7 @@ def create_app(
     http_client: httpx.AsyncClient | None = None,
     enable_background_services: bool = True,
 ) -> FastAPI:
-    """Create and configure the AnythingRouter FastAPI application."""
+    """Create and configure the Clearlane FastAPI application."""
     cfg = settings or Settings()
     ofm_key = cfg.ofm_api_key or read_env_secret("OFM_API_KEY")
     db = Database(
@@ -53,19 +56,30 @@ def create_app(
         ofm_enabled=bool(ofm_key),
     )
     router_engine = RouterEngine(db=db, settings=cfg, http_client=http_client)
+    rag_engine = RagEngine(db=db, settings=cfg, http_client=router_engine.client)
     anythingllm_client = AnythingLLMClient(settings=cfg, db=db, http_client=http_client)
-    sync_service = SyncService(db=db, settings=cfg, client=anythingllm_client)
+    sync_service = SyncService(
+        db=db, settings=cfg, client=anythingllm_client, rag_engine=rag_engine
+    )
     scheduler = SchedulerService(
         db=db,
         settings=cfg,
         router_engine=router_engine,
         sync_service=sync_service,
+        rag_engine=rag_engine,
     )
     webhooks = WebhookService(
         db=db,
         settings=cfg,
         router_engine=router_engine,
         sync_service=sync_service,
+    )
+    mcp_manager = McpManager(db=db)
+    telegram_bridge = TelegramBridge(
+        db=db,
+        settings=cfg,
+        router_engine=router_engine,
+        http_client=router_engine.client,
     )
 
     @asynccontextmanager
@@ -85,7 +99,7 @@ def create_app(
             db.close()
 
     app = FastAPI(
-        title="AnythingRouter",
+        title="Clearlane",
         version="0.1.0",
         docs_url="/api/docs",
         openapi_url="/api/openapi.json",
@@ -100,6 +114,9 @@ def create_app(
         "sync_service": sync_service,
         "scheduler": scheduler,
         "webhooks": webhooks,
+        "rag_engine": rag_engine,
+        "mcp_manager": mcp_manager,
+        "telegram_bridge": telegram_bridge,
     }
 
     app.add_middleware(
@@ -137,7 +154,7 @@ app = create_app()
 
 
 def run() -> None:
-    """Run AnythingRouter strictly on 127.0.0.1:18900."""
+    """Run Clearlane strictly on 127.0.0.1:18900."""
     cfg = Settings()
     uvicorn.run(
         "backend.main:app",

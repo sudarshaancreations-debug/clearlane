@@ -1,4 +1,4 @@
-"""Pydantic Settings for AnythingRouter (loopback-only, env-only secrets)."""
+"""Pydantic Settings for Clearlane (loopback-only, env-only secrets)."""
 
 from __future__ import annotations
 
@@ -54,7 +54,11 @@ class Settings(BaseSettings):
 
     host: str = Field(default="127.0.0.1")
     port: int = Field(default=18900, ge=1024, le=65535)
-    db_path: Path = Field(default=Path("data/anything_router.db"))
+    db_path: Path = Field(default=Path("data/clearlane.db"))
+    lancedb_dir: Path = Field(default=Path("data/lancedb"))
+    uploads_dir: Path = Field(default=Path("data/uploads"))
+    exports_dir: Path = Field(default=Path("data/exports"))
+    audio_cache_dir: Path = Field(default=Path("data/audio_cache"))
 
     # Optional security tokens (never hardcoded, never logged)
     gateway_auth_token: str | None = Field(default=None)
@@ -73,6 +77,17 @@ class Settings(BaseSettings):
     # Optional upstream API keys & external OFM sidecar
     ofm_base_url: str = Field(default="http://127.0.0.1:18902/v1")
     ofm_api_key: str | None = Field(default=None)
+    ollama_base_url: str = Field(default="http://127.0.0.1:11434")
+    image_backend_url: str | None = Field(default=None)
+    audio_backend_url: str | None = Field(default=None)
+    brave_search_api_key: str | None = Field(default=None)
+
+    # Optional multi-user RBAC & Telegram bridge (off by default)
+    enable_multi_user: bool = Field(default=False)
+    session_signing_secret: str | None = Field(default=None)
+    telegram_bot_token: str | None = Field(default=None)
+    telegram_allowed_chat_ids: str = Field(default="")
+    daily_budget_usd: float = Field(default=5.0, ge=0.0, le=10000.0)
 
     # Resource & resilience tuning (16 GB MacBook Air friendly)
     max_sync_file_size_mb: int = Field(default=25, ge=1, le=250)
@@ -93,8 +108,7 @@ class Settings(BaseSettings):
         cleaned = v.strip().lower()
         if cleaned not in _ALLOWED_LOOPBACK_HOSTS:
             raise ValueError(
-                f"AnythingRouter must bind strictly to loopback ({_ALLOWED_LOOPBACK_HOSTS}); "
-                f"got '{v}'."
+                f"Clearlane must bind strictly to loopback ({_ALLOWED_LOOPBACK_HOSTS}); got '{v}'."
             )
         return cleaned
 
@@ -120,6 +134,12 @@ class Settings(BaseSettings):
             "OPENAI_API_KEY": read_env_secret("OPENAI_API_KEY"),
             "OPENROUTER_API_KEY": read_env_secret("OPENROUTER_API_KEY"),
             "OFM_API_KEY": self.ofm_api_key or read_env_secret("OFM_API_KEY"),
+            "BRAVE_SEARCH_API_KEY": (
+                self.brave_search_api_key or read_env_secret("BRAVE_SEARCH_API_KEY")
+            ),
+            "TELEGRAM_BOT_TOKEN": (
+                self.telegram_bot_token or read_env_secret("TELEGRAM_BOT_TOKEN")
+            ),
         }
         return {
             name: {

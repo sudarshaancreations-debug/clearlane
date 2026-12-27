@@ -13,9 +13,7 @@ def validate_effort(value: str) -> str:
     """Validate and normalize a reasoning effort string."""
     normalized = value.strip().lower()
     if normalized not in VALID_EFFORTS:
-        raise ValueError(
-            f"Invalid reasoning_effort '{value}'. Must be one of {VALID_EFFORTS}."
-        )
+        raise ValueError(f"Invalid reasoning_effort '{value}'. Must be one of {VALID_EFFORTS}.")
     return normalized
 
 

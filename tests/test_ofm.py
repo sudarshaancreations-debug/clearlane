@@ -80,8 +80,9 @@ def test_ofm_routing_bearer_header_429_failover_and_privacy_mode(tmp_path, monke
             )
             client.post("/api/lanes/ofm-free/sync-models")
 
-        # 2. Route to ofm-free with Bearer token & verify X-AnythingRouter-Free-Pool: true
+        # 2. Route to ofm-free with Bearer token & verify X-Clearlane-Free-Pool: true
         with respx.mock(assert_all_called=False) as mock:
+
             def ofm_handler(request: httpx.Request) -> httpx.Response:
                 captured_headers.append(dict(request.headers))
                 captured_payloads.append(json.loads(request.content))
@@ -105,8 +106,8 @@ def test_ofm_routing_bearer_header_429_failover_and_privacy_mode(tmp_path, monke
                 },
             )
             assert r_ok.status_code == 200
-            assert r_ok.headers["X-AnythingRouter-Lane"] == "ofm-free"
-            assert r_ok.headers["X-AnythingRouter-Free-Pool"] == "true"
+            assert r_ok.headers["X-Clearlane-Lane"] == "ofm-free"
+            assert r_ok.headers["X-Clearlane-Free-Pool"] == "true"
             assert captured_headers[0]["authorization"] == "Bearer ofm_secret_forward_key_123"
             assert captured_payloads[0]["model"] == "kilo-specific-model"
 
@@ -131,8 +132,8 @@ def test_ofm_routing_bearer_header_429_failover_and_privacy_mode(tmp_path, monke
                 json={"model": "auto", "messages": [{"role": "user", "content": "failover"}]},
             )
             assert r_failover.status_code == 200
-            assert r_failover.headers["X-AnythingRouter-Lane"] == "ollama-local"
-            assert r_failover.headers["X-AnythingRouter-Free-Pool"] == "false"
+            assert r_failover.headers["X-Clearlane-Lane"] == "ollama-local"
+            assert r_failover.headers["X-Clearlane-Free-Pool"] == "false"
 
         # Reset ofm-free breaker, enable Privacy Mode -> must skip ofm-free completely
         client.post("/api/lanes/ofm-free/reset-breaker")
@@ -157,8 +158,8 @@ def test_ofm_routing_bearer_header_429_failover_and_privacy_mode(tmp_path, monke
                 json={"model": "auto", "messages": [{"role": "user", "content": "secret"}]},
             )
             assert r_priv.status_code == 200
-            assert r_priv.headers["X-AnythingRouter-Lane"] == "ollama-local"
-            assert r_priv.headers["X-AnythingRouter-Free-Pool"] == "false"
+            assert r_priv.headers["X-Clearlane-Lane"] == "ollama-local"
+            assert r_priv.headers["X-Clearlane-Free-Pool"] == "false"
             assert ofm_route.call_count == 0
 
 

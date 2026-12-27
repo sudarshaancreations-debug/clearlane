@@ -180,7 +180,7 @@ export function MascotSwitcherBar({
             onClick={() => onSelect(id)}
             className={`flex items-center gap-1.5 rounded-xl px-2 py-1 text-[11px] font-medium transition-all ${
               active
-                ? "bg-[#D9A44E] text-white shadow-sm"
+                ? "bg-[#D9A44E] text-[#1D2129] shadow-sm"
                 : "text-[#6B7280] hover:bg-white/80 hover:text-[#1D2129]"
             }`}
             title={`${m.name} (${m.species}) — ${m.role}`}

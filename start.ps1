@@ -23,5 +23,5 @@ if (-not (Test-Path "frontend\out")) {
     Pop-Location
 }
 
-Write-Host "Starting AnythingRouter on http://127.0.0.1:18900 ..."
+Write-Host "Starting Clearlane on http://127.0.0.1:18900 ..."
 & ".\.venv\Scripts\python.exe" -m uvicorn backend.main:app --host 127.0.0.1 --port 18900

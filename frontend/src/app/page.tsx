@@ -205,7 +205,7 @@ export default function OverviewPage() {
                     onClick={() => setEffort(level)}
                     className={`rounded-xl px-3.5 py-1.5 text-xs font-semibold capitalize transition-all ${
                       active
-                        ? "bg-[#D9A44E] text-white shadow-sm"
+                        ? "bg-[#D9A44E] text-[#1D2129] shadow-sm"
                         : "text-[#6B7280] hover:bg-white/80 hover:text-[#1D2129]"
                     }`}
                   >
@@ -220,7 +220,7 @@ export default function OverviewPage() {
               onClick={togglePrivacyMode}
               className={`rounded-xl px-3.5 py-2 text-xs font-semibold transition-all ${
                 data?.gateway.privacy_mode
-                  ? "bg-[#D9A44E] text-white shadow-sm"
+                  ? "bg-[#D9A44E] text-[#1D2129] shadow-sm"
                   : "liquid-glass-subtle text-[#1D2129] hover:bg-white/80"
               }`}
               title="Skip Public Free Pool lanes and keep requests on local or private BYOK lanes"
@@ -235,7 +235,7 @@ export default function OverviewPage() {
               onClick={toggleHalt}
               className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold transition-all ${
                 data?.gateway.halted
-                  ? "bg-[#D9A44E] text-white hover:opacity-90"
+                  ? "bg-[#D9A44E] text-[#1D2129] hover:opacity-90"
                   : "bg-[#C83A32] text-white hover:opacity-90"
               }`}
             >

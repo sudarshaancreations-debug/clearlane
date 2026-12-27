@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import time
 import uuid
 from collections.abc import Awaitable, Callable
@@ -12,8 +13,10 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
 
+from backend.agents import run_agent_loop
 from backend.config import Settings
 from backend.db import Database, utc_now_iso
+from backend.rag_engine import RagEngine
 from backend.router_engine import RouterEngine
 from backend.sync_watcher import SyncService
 
@@ -27,11 +30,13 @@ class SchedulerService:
         settings: Settings,
         router_engine: RouterEngine,
         sync_service: SyncService,
+        rag_engine: RagEngine | None = None,
     ) -> None:
         self.db = db
         self.settings = settings
         self.router_engine = router_engine
         self.sync_service = sync_service
+        self.rag_engine = rag_engine
         self.scheduler = AsyncIOScheduler(timezone=UTC)
         self._handlers: dict[str, Callable[[], Awaitable[str]]] = {
             "folder_rescan": self._run_folder_rescan,
@@ -74,7 +79,9 @@ class SchedulerService:
             if self.scheduler.get_job(job_id):
                 self.scheduler.remove_job(job_id)
 
-            if not row["enabled"] or job_id not in self._handlers:
+            if not row["enabled"]:
+                continue
+            if row.get("job_type", "system") == "system" and job_id not in self._handlers:
                 continue
 
             if row["trigger_type"] == "cron" and row.get("cron_expr"):
@@ -96,18 +103,45 @@ class SchedulerService:
                 self.scheduler.pause_job(job_id)
 
     async def _execute_and_record(self, job_id: str) -> dict[str, Any]:
+        job = self.db.query_one("SELECT * FROM jobs WHERE id = ?", (job_id,))
         handler = self._handlers.get(job_id)
-        if not handler:
+        is_agent_job = bool(job and job.get("job_type") == "agent_prompt")
+        if not handler and not is_agent_job:
             raise KeyError(f"No handler registered for job '{job_id}'")
 
         started_at = utc_now_iso()
         start = time.perf_counter()
         status = "success"
         summary: str | None = None
+        output_text: str | None = None
+        tool_trace_json = "[]"
         error_message: str | None = None
 
         try:
-            summary = await handler()
+            if is_agent_job and job is not None:
+                if self.rag_engine is None:
+                    raise RuntimeError("RagEngine unavailable for scheduled agent job")
+                lane_id = job.get("lane_id") or "ollama-local"
+                lane = self.db.query_one("SELECT * FROM lanes WHERE id = ?", (lane_id,))
+                if not lane:
+                    raise RuntimeError(f"Lane '{lane_id}' not found")
+                agent_res = await run_agent_loop(
+                    query=str(job.get("prompt_template") or ""),
+                    db=self.db,
+                    settings=self.settings,
+                    rag_engine=self.rag_engine,
+                    workspace_id=str(job.get("workspace_id") or "default"),
+                    lane=lane,
+                    model_id=str(job.get("model_id") or lane["model_id"]),
+                    privacy_mode=bool(job.get("privacy_mode")),
+                    http_client=self.router_engine.client,
+                    pinned_tools=json.loads(job.get("allowed_tools_json") or "[]"),
+                )
+                output_text = agent_res.get("answer", "")
+                tool_trace_json = json.dumps(agent_res.get("tool_trace", []))
+                summary = f"Agent completed ({agent_res.get('tools_loaded', 0)} tools)"
+            elif handler:
+                summary = await handler()
         except Exception as exc:
             status = "failed"
             error_message = f"{type(exc).__name__}: {exc}"[:500]
@@ -119,10 +153,22 @@ class SchedulerService:
         self.db.execute(
             """
             INSERT INTO job_runs (
-                id, job_id, status, duration_ms, summary, error_message, started_at, finished_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                id, job_id, status, duration_ms, summary, error_message,
+                output_text, tool_trace_json, started_at, finished_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (run_id, job_id, status, duration_ms, summary, error_message, started_at, finished_at),
+            (
+                run_id,
+                job_id,
+                status,
+                duration_ms,
+                summary,
+                error_message,
+                output_text,
+                tool_trace_json,
+                started_at,
+                finished_at,
+            ),
         )
         self.db.execute(
             "UPDATE jobs SET last_run_at = ?, last_status = ?, updated_at = ? WHERE id = ?",

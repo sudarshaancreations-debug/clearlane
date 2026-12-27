@@ -22,6 +22,12 @@ body {
   color: #1D2129;
   font-family: "SF Pro Display", -apple-system, BlinkMacSystemFont, "Inter", sans-serif;
   -webkit-font-smoothing: antialiased;
+  caret-color: #D9A44E;
+}
+
+::selection {
+  background-color: rgba(217, 164, 78, 0.28);
+  color: #1D2129;
 }
 
 .liquid-glass {
@@ -34,10 +40,8 @@ body {
 }
 
 .liquid-glass-subtle {
-  background: rgba(255, 255, 255, 0.56);
-  backdrop-filter: blur(28px);
-  -webkit-backdrop-filter: blur(28px);
-  border: 1px solid rgba(255, 255, 255, 0.85);
+  background: rgba(255, 255, 255, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.92);
   border-radius: 16px;
   box-shadow: 0 4px 16px rgba(29, 33, 41, 0.04);
 }

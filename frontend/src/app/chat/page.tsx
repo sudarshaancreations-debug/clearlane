@@ -6,6 +6,10 @@ import {
   Check,
   ChevronDown,
   Copy,
+  Download,
+  GitFork,
+  ImagePlus,
+  Mic,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
@@ -13,7 +17,10 @@ import {
   Send,
   Shield,
   Square,
+  ThumbsDown,
+  ThumbsUp,
   Trash2,
+  Volume2,
 } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import {
@@ -64,6 +71,7 @@ interface ChatMessage {
   is_free_pool?: number;
   effort_status?: string | null;
   finish_reason?: string | null;
+  rating?: number;
   status?: string;
 }
 
@@ -123,6 +131,9 @@ export default function ChatPage() {
   const [limitState, setLimitState] = useState<LimitState | null>(null);
   const [syncingModels, setSyncingModels] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [exportFmt, setExportFmt] = useState<"md" | "csv" | "pdf" | "pptx">("md");
+  const [attachedImage, setAttachedImage] = useState<string | null>(null);
+  const [listening, setListening] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
@@ -266,6 +277,47 @@ export default function ChatPage() {
     const sess = sessionOverride ?? activeSession;
     if (!sess) return;
     if (action === "normal" && !textToSend.trim()) return;
+
+    if (action === "normal" && textToSend.trim().startsWith("@agent ")) {
+      const agentQuery = textToSend.trim().slice(7).trim();
+      setIsStreaming(true);
+      setMascotState("thinking");
+      setInput("");
+      try {
+        const res = await apiFetch<{
+          answer: string;
+          tools_loaded: number;
+          tools_total: number;
+        }>("/api/agents/run", {
+          method: "POST",
+          body: JSON.stringify({
+            query: agentQuery,
+            lane_id: sess.selected_lane,
+            model_id: sess.selected_model,
+            privacy_mode: sess.privacy_mode === 1,
+          }),
+        });
+        setMessages((prev) => [
+          ...prev,
+          { id: `u-${Date.now()}`, session_id: sess.id, role: "user", content: textToSend.trim() },
+          {
+            id: `a-${Date.now()}`,
+            session_id: sess.id,
+            role: "assistant",
+            content: `${res.answer}\n\n_(Agent tools loaded: ${res.tools_loaded}/${res.tools_total})_`,
+            model_used: sess.selected_model,
+            lane_used: sess.selected_lane,
+          },
+        ]);
+        setMascotState("idle");
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Agent run failed");
+        setMascotState("offline");
+      } finally {
+        setIsStreaming(false);
+      }
+      return;
+    }
 
     setError(null);
     setLimitState(null);
@@ -440,13 +492,15 @@ export default function ChatPage() {
           <div className="flex items-center justify-between">
             <button
               onClick={() => createNewSession()}
-              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#D9A44E] px-3 py-2 text-xs font-semibold text-white shadow-sm hover:opacity-90"
+              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#D9A44E] px-3 py-2 text-xs font-semibold text-[#1D2129] shadow-sm hover:opacity-90"
             >
               <Plus className="h-4 w-4" />
               New Chat
             </button>
             <button
+              type="button"
               onClick={() => setSidebarOpen(false)}
+              aria-label="Collapse sidebar"
               className="ml-2 rounded-xl p-2 text-[#6B7280] hover:bg-white/80 hover:text-[#1D2129]"
               title="Collapse sidebar"
             >
@@ -460,18 +514,21 @@ export default function ChatPage() {
               return (
                 <div
                   key={s.id}
-                  onClick={async () => {
-                    setActiveSession(s);
-                    setLimitState(null);
-                    await loadMessages(s.id);
-                  }}
-                  className={`group flex cursor-pointer items-center justify-between gap-2 rounded-xl px-2.5 py-2 transition-all ${
+                  className={`group flex items-center justify-between gap-1 rounded-xl px-2 py-1.5 transition-all ${
                     isAct
                       ? "bg-white/90 shadow-sm border border-white"
                       : "hover:bg-white/60"
                   }`}
                 >
-                  <div className="flex min-w-0 items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setActiveSession(s);
+                      setLimitState(null);
+                      await loadMessages(s.id);
+                    }}
+                    className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                  >
                     <MascotAvatar mascotId={s.mascot_id || "orin"} size="sm" />
                     <div className="min-w-0">
                       <p className="truncate text-xs font-semibold text-[#1D2129]">
@@ -481,13 +538,12 @@ export default function ChatPage() {
                         {s.selected_model}
                       </p>
                     </div>
-                  </div>
+                  </button>
                   <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      deleteSession(s.id);
-                    }}
-                    className="opacity-0 group-hover:opacity-100 p-1 text-[#C83A32]"
+                    type="button"
+                    onClick={() => deleteSession(s.id)}
+                    aria-label={`Delete chat ${s.title}`}
+                    className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-1 text-[#C83A32]"
                     title="Delete chat"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
@@ -506,7 +562,9 @@ export default function ChatPage() {
           <div className="flex flex-wrap items-center gap-2">
             {!sidebarOpen && (
               <button
+                type="button"
                 onClick={() => setSidebarOpen(true)}
+                aria-label="Open sidebar"
                 className="liquid-glass-subtle p-2 text-[#6B7280] hover:text-[#1D2129]"
                 title="Open sidebar"
               >
@@ -545,7 +603,8 @@ export default function ChatPage() {
                       type="button"
                       onClick={syncAllLaneModels}
                       disabled={syncingModels}
-                      className="rounded-xl bg-[#D9A44E] px-2.5 py-1.5 text-[11px] font-semibold text-white"
+                      aria-label="Sync models"
+                      className="rounded-xl bg-[#D9A44E] px-2.5 py-1.5 text-[11px] font-semibold text-[#1D2129]"
                     >
                       <RefreshCw
                         className={`h-3.5 w-3.5 ${syncingModels ? "animate-spin" : ""}`}
@@ -613,7 +672,7 @@ export default function ChatPage() {
               }
               className={`inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-semibold transition-all ${
                 activeSession?.privacy_mode === 1
-                  ? "bg-[#D9A44E] text-white"
+                  ? "bg-[#D9A44E] text-[#1D2129]"
                   : "liquid-glass-subtle text-[#6B7280] hover:text-[#1D2129]"
               }`}
             >
@@ -630,7 +689,7 @@ export default function ChatPage() {
                   onClick={() => patchSession({ reasoning_effort: eff })}
                   className={`rounded-lg px-2 py-1 text-[11px] font-semibold capitalize ${
                     activeSession?.reasoning_effort === eff
-                      ? "bg-[#D9A44E] text-white"
+                      ? "bg-[#D9A44E] text-[#1D2129]"
                       : "text-[#6B7280]"
                   }`}
                 >
@@ -673,6 +732,29 @@ export default function ChatPage() {
               selected={activeSession?.mascot_id ?? "orin"}
               onSelect={(id) => patchSession({ mascot_id: id })}
             />
+
+            {activeSession && (
+              <div className="liquid-glass-subtle flex items-center gap-1 px-2 py-1">
+                <select
+                  value={exportFmt}
+                  onChange={(e) => setExportFmt(e.target.value as "md" | "csv" | "pdf" | "pptx")}
+                  className="bg-transparent text-[11px] font-medium text-[#1D2129] outline-none"
+                >
+                  <option value="md">MD</option>
+                  <option value="csv">CSV</option>
+                  <option value="pdf">PDF</option>
+                  <option value="pptx">PPTX</option>
+                </select>
+                <a
+                  href={`/api/chat/sessions/${activeSession.id}/export?format=${exportFmt}`}
+                  className="inline-flex items-center gap-1 rounded-lg bg-[#D9A44E] px-2 py-1 text-[10px] font-semibold text-[#1D2129]"
+                  title="Export Chat"
+                >
+                  <Download className="h-3 w-3" />
+                  Export
+                </a>
+              </div>
+            )}
           </div>
         </div>
 
@@ -749,22 +831,96 @@ export default function ChatPage() {
                           {m.lane_used ?? activeSession?.selected_lane} ·{" "}
                           {m.effort_status ?? "applied"}
                         </span>
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            await navigator.clipboard.writeText(m.content);
-                            setCopiedId(m.id);
-                            setTimeout(() => setCopiedId(null), 1500);
-                          }}
-                          className="inline-flex items-center gap-1 hover:text-[#1D2129]"
-                        >
-                          {copiedId === m.id ? (
-                            <Check className="h-3 w-3 text-[#D9A44E]" />
-                          ) : (
-                            <Copy className="h-3 w-3" />
-                          )}
-                          Copy
-                        </button>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const next = m.rating === 1 ? 0 : 1;
+                              await apiFetch(`/api/chat/messages/${m.id}/rate`, {
+                                method: "POST",
+                                body: JSON.stringify({ rating: next }),
+                              }).catch(() => null);
+                              setMessages((prev) =>
+                                prev.map((x) => (x.id === m.id ? { ...x, rating: next } : x))
+                              );
+                            }}
+                            className={`hover:text-[#1D2129] ${m.rating === 1 ? "text-[#D9A44E]" : ""}`}
+                            aria-label="Thumbs Up"
+                            title="Thumbs Up"
+                          >
+                            <ThumbsUp className="h-3 w-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const next = m.rating === -1 ? 0 : -1;
+                              await apiFetch(`/api/chat/messages/${m.id}/rate`, {
+                                method: "POST",
+                                body: JSON.stringify({ rating: next }),
+                              }).catch(() => null);
+                              setMessages((prev) =>
+                                prev.map((x) => (x.id === m.id ? { ...x, rating: next } : x))
+                              );
+                            }}
+                            className={`hover:text-[#C83A32] ${m.rating === -1 ? "text-[#C83A32]" : ""}`}
+                            aria-label="Thumbs Down"
+                            title="Thumbs Down"
+                          >
+                            <ThumbsDown className="h-3 w-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              if (!activeSession) return;
+                              const forked = await apiFetch<ChatSession>(
+                                `/api/chat/sessions/${activeSession.id}/fork`,
+                                {
+                                  method: "POST",
+                                  body: JSON.stringify({ up_to_message_id: m.id }),
+                                }
+                              );
+                              await loadSessions();
+                              setActiveSession(forked);
+                              await loadMessages(forked.id);
+                            }}
+                            className="inline-flex items-center gap-0.5 hover:text-[#1D2129]"
+                            aria-label="Fork Thread Here"
+                            title="Fork Thread Here"
+                          >
+                            <GitFork className="h-3 w-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (typeof window !== "undefined" && "speechSynthesis" in window) {
+                                window.speechSynthesis.cancel();
+                                const clean = m.content.replace(/[*_`#>]/g, " ");
+                                window.speechSynthesis.speak(new SpeechSynthesisUtterance(clean));
+                              }
+                            }}
+                            className="hover:text-[#1D2129]"
+                            aria-label="Read Aloud"
+                            title="Read Aloud (TTS)"
+                          >
+                            <Volume2 className="h-3 w-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await navigator.clipboard.writeText(m.content);
+                              setCopiedId(m.id);
+                              setTimeout(() => setCopiedId(null), 1500);
+                            }}
+                            className="inline-flex items-center gap-1 hover:text-[#1D2129]"
+                          >
+                            {copiedId === m.id ? (
+                              <Check className="h-3 w-3 text-[#D9A44E]" />
+                            ) : (
+                              <Copy className="h-3 w-3" />
+                            )}
+                            Copy
+                          </button>
+                        </div>
                       </div>
                     )}
                   </div>
@@ -837,7 +993,7 @@ export default function ChatPage() {
                           <button
                             type="button"
                             onClick={() => handleSwitchAndResume(alt, "compact")}
-                            className="rounded-lg bg-[#D9A44E] px-2.5 py-1 text-[11px] font-semibold text-white"
+                            className="rounded-lg bg-[#D9A44E] px-2.5 py-1 text-[11px] font-semibold text-[#1D2129]"
                           >
                             Compact History &amp; Switch
                           </button>
@@ -845,7 +1001,7 @@ export default function ChatPage() {
                           <button
                             type="button"
                             onClick={() => handleSwitchAndResume(alt, "continue")}
-                            className="rounded-lg bg-[#D9A44E] px-2.5 py-1 text-[11px] font-semibold text-white"
+                            className="rounded-lg bg-[#D9A44E] px-2.5 py-1 text-[11px] font-semibold text-[#1D2129]"
                           >
                             Switch &amp; Continue
                           </button>
@@ -853,7 +1009,7 @@ export default function ChatPage() {
                           <button
                             type="button"
                             onClick={() => handleSwitchAndResume(alt, "retry")}
-                            className="rounded-lg bg-[#D9A44E] px-2.5 py-1 text-[11px] font-semibold text-white"
+                            className="rounded-lg bg-[#D9A44E] px-2.5 py-1 text-[11px] font-semibold text-[#1D2129]"
                           >
                             Switch &amp; Retry
                           </button>
@@ -882,7 +1038,63 @@ export default function ChatPage() {
         </div>
 
         {/* Composer */}
-        <div className="liquid-glass flex items-end gap-2.5 p-3">
+        {attachedImage && (
+          <div className="liquid-glass-subtle flex items-center justify-between px-3 py-1.5 text-xs">
+            <span className="text-[#6B7280]">Image attached for vision-capable lanes</span>
+            <button type="button" onClick={() => setAttachedImage(null)} className="text-[#C83A32]">
+              Remove
+            </button>
+          </div>
+        )}
+        <div className="liquid-glass flex items-end gap-2 p-3">
+          <label className="liquid-glass-subtle cursor-pointer p-2.5 text-[#6B7280] hover:text-[#1D2129]" title="Attach Image">
+            <ImagePlus className="h-4 w-4" />
+            <input
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = () => setAttachedImage(String(reader.result || ""));
+                reader.readAsDataURL(file);
+              }}
+            />
+          </label>
+          <button
+            type="button"
+            onClick={() => {
+              const SR =
+                (window as unknown as { SpeechRecognition?: new () => unknown; webkitSpeechRecognition?: new () => unknown })
+                  .SpeechRecognition ||
+                (window as unknown as { webkitSpeechRecognition?: new () => unknown })
+                  .webkitSpeechRecognition;
+              if (!SR) {
+                setError("Browser speech dictation unavailable in this browser.");
+                return;
+              }
+              const rec = new (SR as new () => {
+                lang: string;
+                onresult: (ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
+                onend: () => void;
+                start: () => void;
+              })();
+              rec.lang = "en-US";
+              setListening(true);
+              rec.onresult = (ev) => {
+                const txt = ev.results?.[0]?.[0]?.transcript || "";
+                if (txt) setInput((prev) => (prev ? `${prev} ${txt}` : txt));
+              };
+              rec.onend = () => setListening(false);
+              rec.start();
+            }}
+            className={`liquid-glass-subtle p-2.5 ${listening ? "text-[#C83A32]" : "text-[#6B7280] hover:text-[#1D2129]"}`}
+            aria-label="Voice Dictation"
+            title="Voice Dictation"
+          >
+            <Mic className="h-4 w-4" />
+          </button>
           <textarea
             rows={2}
             value={input}
@@ -893,7 +1105,7 @@ export default function ChatPage() {
                 if (!isStreaming) sendTurn(input, "normal");
               }
             }}
-            placeholder={`Message ${activeSession?.selected_model ?? "model"}... (Enter to send, Shift+Enter for newline)`}
+            placeholder={`Message ${activeSession?.selected_model ?? "model"} (prefix @agent to run tools)...`}
             className="flex-1 resize-none rounded-xl border border-white bg-white/80 px-3.5 py-2.5 text-sm text-[#1D2129] outline-none focus:border-[#D9A44E]"
           />
 
@@ -921,7 +1133,7 @@ export default function ChatPage() {
               type="button"
               onClick={() => sendTurn(input, "normal")}
               disabled={!input.trim()}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#D9A44E] px-4 py-2.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#D9A44E] px-4 py-2.5 text-xs font-semibold text-[#1D2129] hover:opacity-90 disabled:opacity-50"
             >
               <Send className="h-3.5 w-3.5" />
               Send

@@ -44,11 +44,14 @@ def verify_webhook_signature(
     if not signature_header or not signature_header.startswith("sha256="):
         return False, 401, "Missing or malformed X-Signature-256 header"
 
-    expected = "sha256=" + hmac.new(
-        secret.encode("utf-8"),
-        raw_body,
-        hashlib.sha256,
-    ).hexdigest()
+    expected = (
+        "sha256="
+        + hmac.new(
+            secret.encode("utf-8"),
+            raw_body,
+            hashlib.sha256,
+        ).hexdigest()
+    )
 
     if not hmac.compare_digest(signature_header, expected):
         return False, 401, "Invalid HMAC-SHA256 signature"

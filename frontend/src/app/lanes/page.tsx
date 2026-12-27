@@ -5,11 +5,13 @@ import {
   Activity,
   ArrowDown,
   ArrowUp,
+  Download,
   Plus,
+  RefreshCw,
   RotateCcw,
   Trash2,
 } from "lucide-react";
-import { apiFetch } from "@/lib/api";
+import { apiFetch, formatBytes } from "@/lib/api";
 
 interface Lane {
   id: string;
@@ -34,11 +36,21 @@ interface Lane {
   last_models_sync_at?: string | null;
 }
 
+interface OllamaModelInfo {
+  name: string;
+  size_bytes: number;
+  ram_fit: string;
+}
+
 export default function LanesPage() {
   const [lanes, setLanes] = useState<Lane[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [modelSearch, setModelSearch] = useState<Record<string, string>>({});
+  const [ollamaOnline, setOllamaOnline] = useState(false);
+  const [ollamaModels, setOllamaModels] = useState<OllamaModelInfo[]>([]);
+  const [pullName, setPullName] = useState("");
+  const [pullStatus, setPullStatus] = useState<string | null>(null);
 
   const [name, setName] = useState("");
   const [providerType, setProviderType] = useState("generic_openai");
@@ -51,8 +63,15 @@ export default function LanesPage() {
 
   const load = useCallback(async () => {
     try {
-      const data = await apiFetch<Lane[]>("/api/lanes");
+      const [data, ol] = await Promise.all([
+        apiFetch<Lane[]>("/api/lanes"),
+        apiFetch<{ online: boolean; models: OllamaModelInfo[] }>("/api/ollama/models").catch(
+          () => ({ online: false, models: [] })
+        ),
+      ]);
       setLanes(data);
+      setOllamaOnline(ol.online);
+      setOllamaModels(ol.models);
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load lanes");
@@ -314,7 +333,7 @@ export default function LanesPage() {
                     className={`rounded-xl px-3 py-1.5 text-xs font-semibold ${
                       lane.enabled === 1
                         ? "bg-[#C83A32]/15 text-[#C83A32]"
-                        : "bg-[#D9A44E] text-white"
+                        : "bg-[#D9A44E] text-[#1D2129]"
                     }`}
                   >
                     {lane.enabled === 1 ? "Disable" : "Enable"}
@@ -370,7 +389,7 @@ export default function LanesPage() {
                             onClick={() => selectLaneModel(lane.id, mid)}
                             className={`font-mono-tech rounded-lg px-2.5 py-1 text-[11px] transition-all ${
                               selected
-                                ? "bg-[#D9A44E] font-semibold text-white"
+                                ? "bg-[#D9A44E] font-semibold text-[#1D2129]"
                                 : "bg-white/80 text-[#1D2129] hover:bg-white"
                             }`}
                           >
@@ -489,13 +508,93 @@ export default function LanesPage() {
           <button
             type="submit"
             disabled={busyId === "add"}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#D9A44E] px-4 py-2 text-xs font-semibold text-white hover:opacity-90"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#D9A44E] px-4 py-2 text-xs font-semibold text-[#1D2129] hover:opacity-90"
           >
             <Plus className="h-4 w-4" />
             Add Lane
           </button>
         </div>
       </form>
+
+      {/* Ollama Local Model Manager */}
+      <div className="liquid-glass p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-semibold text-[#1D2129]">
+              Ollama Local Model Manager (16 GB MacBook Air Hints)
+            </h2>
+            <p className="text-xs text-[#6B7280]">
+              Status: {ollamaOnline ? "Connected (127.0.0.1:11434)" : "Ollama offline"}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={async () => {
+              await apiFetch("/api/ollama/refresh", { method: "POST" });
+              await load();
+            }}
+            className="liquid-glass-subtle inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#1D2129]"
+          >
+            <RefreshCw className="h-3.5 w-3.5 text-[#D9A44E]" />
+            Refresh Lane Catalog
+          </button>
+        </div>
+
+        <div className="flex gap-2">
+          <input
+            value={pullName}
+            onChange={(e) => setPullName(e.target.value)}
+            placeholder="Pull model (e.g. llama3.2:latest or qwen2.5:7b)"
+            className="font-mono-tech flex-1 rounded-xl border border-white bg-white/80 px-3 py-2 text-xs text-[#1D2129]"
+          />
+          <button
+            type="button"
+            disabled={!pullName.trim()}
+            onClick={async () => {
+              setPullStatus(`Pulling ${pullName.trim()}...`);
+              await fetch("/api/ollama/pull", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ name: pullName.trim() }),
+              });
+              setPullStatus(`Finished pull for ${pullName.trim()}`);
+              setPullName("");
+              await load();
+            }}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#D9A44E] px-4 py-2 text-xs font-semibold text-[#1D2129]"
+          >
+            <Download className="h-3.5 w-3.5" />
+            Pull Model
+          </button>
+        </div>
+        {pullStatus && <p className="font-mono-tech text-xs text-[#6B7280]">{pullStatus}</p>}
+
+        <div className="space-y-2">
+          {ollamaModels.map((om) => (
+            <div key={om.name} className="liquid-glass-subtle flex items-center justify-between px-4 py-2.5 text-xs">
+              <div>
+                <span className="font-mono-tech font-semibold text-[#1D2129]">{om.name}</span>
+                <span className="ml-2 text-[#6B7280]">
+                  {formatBytes(om.size_bytes)} · {om.ram_fit}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={async () => {
+                  await apiFetch(`/api/ollama/models/${encodeURIComponent(om.name)}`, {
+                    method: "DELETE",
+                  });
+                  await load();
+                }}
+                className="text-[#C83A32]"
+                title="Delete Ollama Model"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }

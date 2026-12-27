@@ -127,10 +127,7 @@ def get_chat_models(db: Database) -> list[dict[str, Any]]:
         cooldown_s = _lane_cooldown_remaining(lane)
         available = cooldown_s == 0
         is_free_pool = bool(lane.get("is_public_free_pool"))
-        is_local = (
-            not is_free_pool
-            and any(h in (lane.get("base_url") or "") for h in now_local)
-        )
+        is_local = not is_free_pool and any(h in (lane.get("base_url") or "") for h in now_local)
 
         candidates = [lane["model_id"]]
         try:

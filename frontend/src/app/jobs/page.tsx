@@ -184,7 +184,7 @@ export default function JobsPage() {
                   <button
                     disabled={busyId === job.id}
                     onClick={() => runAction(job.id, "run")}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#D9A44E] px-3.5 py-1.5 text-xs font-semibold text-white hover:opacity-90"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#D9A44E] px-3.5 py-1.5 text-xs font-semibold text-[#1D2129] hover:opacity-90"
                   >
                     <Zap className="h-3.5 w-3.5" />
                     Run Now

@@ -1,4 +1,4 @@
-# AnythingRouter (`anything-router`)
+# Clearlane (`clearlane`)
 
 **Local-first, MIT-licensed OpenAI-compatible multi-lane AI gateway, built-in `/chat` workspace, and RAG folder-sync companion for AnythingLLM — built for macOS (Apple Silicon / Intel) and Windows 10/11.**
 
@@ -11,6 +11,26 @@
   - [AnythingLLM](https://github.com/Mintplex-Labs/anything-llm) (default `http://127.0.0.1:3001`)
   - [Ollama](https://ollama.com) (default `http://127.0.0.1:11434/v1`)
   - [Our Free Model (`Ebony-Vinyl/dsh-our-free-model`)](https://github.com/Ebony-Vinyl/dsh-our-free-model) external loopback sidecar (default `http://127.0.0.1:18902/v1`)
+
+## Optional Extras Install Table
+| Extra | Command | Enables |
+| :--- | :--- | :--- |
+| Core (default) | `pip install -e ".[dev]"` | Multi-lane router, `/chat`, Arena, SQLite hybrid RAG fallback, Flows, RBAC, Backups |
+| `rag` | `pip install -e ".[rag]"` | Embedded LanceDB, PDF (`pypdf`), DOCX (`python-docx`), CJK encoding (`charset-normalizer`), HTML-to-MD (`beautifulsoup4`, `html2text`) |
+| `mcp` | `pip install -e ".[mcp]"` | Official `mcp` Python SDK (`stdio`, `SSE`, `Streamable HTTP`) |
+| `search` | `pip install -e ".[search]"` | Keyless DuckDuckGo live search (`ddgs`) |
+| `exports` | `pip install -e ".[exports]"` | PDF (`fpdf2`), DOCX (`python-docx`), and Liquid Glass `.pptx` (`python-pptx`) decks |
+| `voice` | `pip install -e ".[voice]"` | Offline `faster-whisper` audio transcription |
+
+## Clearlane vs AnythingLLM Matrix
+| Capability | AnythingLLM | Clearlane |
+| :--- | :--- | :--- |
+| Multi-Lane `429` Failover & Circuit Breakers | Single LLM provider | Priority-ordered lanes + exponential cooldowns |
+| Live Reasoning Effort + `effort_status` | Per-model manual | Global & per-request `low \| medium \| high` + header tracking |
+| Free-Model Sidecar (`dsh-our-free-model`) | Not built-in | First-class loopback `ofm-free` + Same-Power Switcher + Privacy Mode |
+| Embedded Vector DB | Built-in LanceDB | Embedded LanceDB + zero-dep SQLite hybrid cosine/BM25 fallback |
+| Rule-Based Model Router | Basic | `ALL`/`ANY` conditions, sticky threads, LLM intent, Dry-Run Simulator |
+| Visual Flows, MCP, RBAC, Scoped Keys | Built-in | Declarative zero-`eval` DAGs, allowlisted MCP, non-escalating RBAC, SHA-256 keys |
 
 ---
 
@@ -63,7 +83,7 @@ Open **http://127.0.0.1:18900** in your browser.
 ### 1. OpenAI-Compatible Multi-Lane Gateway (`127.0.0.1:18900/v1`)
 - Exposes `GET /v1/models` and `POST /v1/chat/completions` (both standard JSON and `stream: true` SSE).
 - Priority-ordered failover across lanes (`ofm-free` → `ollama-local` → optional BYOK lanes) with exponential circuit breakers on HTTP `429` / `5xx` / timeouts.
-- **Live Reasoning Effort:** Global `low | medium | high` toggle with per-request `reasoning_effort` or `X-Reasoning-Effort` override, mapped cleanly per provider (`openai_reasoning`, `ollama_think`, `generic_openai`) and surfaced via `X-AnythingRouter-Effort-Status` (`applied` | `stripped` | `unsupported`).
+- **Live Reasoning Effort:** Global `low | medium | high` toggle with per-request `reasoning_effort` or `X-Reasoning-Effort` override, mapped cleanly per provider (`openai_reasoning`, `ollama_think`, `generic_openai`) and surfaced via `X-Clearlane-Effort-Status` (`applied` | `stripped` | `unsupported`).
 - **Privacy Mode (Local Only):** Toggle on `/` or `/chat` (or pass `X-Block-Public-Free-Pool: true`) to skip `is_public_free_pool` lanes and keep prompts strictly on `ollama-local` or private BYOK lanes.
 
 ### 2. Built-In `/chat` Chatbot, Cute Mascots & Same-Power Model Switcher
@@ -92,18 +112,18 @@ Open **http://127.0.0.1:18900** in your browser.
 ---
 
 ## Optional Free-Model Backend (`dsh-our-free-model`)
-You can optionally pair **AnythingRouter** with **Our Free Model** ([`Ebony-Vinyl/dsh-our-free-model`](https://github.com/Ebony-Vinyl/dsh-our-free-model), MIT) as an external loopback sidecar lane (`ofm-free` at Priority `1`, with `ollama-local` at Priority `2` as your private fallback):
+You can optionally pair **Clearlane** with **Our Free Model** ([`Ebony-Vinyl/dsh-our-free-model`](https://github.com/Ebony-Vinyl/dsh-our-free-model), MIT) as an external loopback sidecar lane (`ofm-free` at Priority `1`, with `ollama-local` at Priority `2` as your private fallback):
 
 1. **Install from the official GitHub repo only** (not a bare npm package):
    ```bash
    git clone https://github.com/Ebony-Vinyl/dsh-our-free-model.git
    cd dsh-our-free-model && npm install
    ```
-2. **Start OFM on loopback port `18902`** (avoiding port `18900` used by AnythingRouter):
+2. **Start OFM on loopback port `18902`** (avoiding port `18900` used by Clearlane):
    ```bash
    npm run start:standalone -- --port 18902 --no-lan
    ```
-3. **Wire `OFM_API_KEY` via `.env`:** Copy `forwardKey` from `~/.our-free-model/settings.json` (macOS) or `%USERPROFILE%\.our-free-model\settings.json` (Windows) into `.env` (`OFM_API_KEY=...`) and restart AnythingRouter. Never commit `.env`.
+3. **Wire `OFM_API_KEY` via `.env`:** Copy `forwardKey` from `~/.our-free-model/settings.json` (macOS) or `%USERPROFILE%\.our-free-model\settings.json` (Windows) into `.env` (`OFM_API_KEY=...`) and restart Clearlane. Never commit `.env`.
 4. **Public Free Pool notice:** Upstream free pools may log prompts and rate-limit by session. Use **Privacy Mode (Local Only)** on `/` or `/chat` for sensitive prompts.
 
 ---

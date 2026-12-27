@@ -34,7 +34,7 @@ def test_sha256_dedup_identical_copy_and_rehash_on_modify(
         assert folder_resp.status_code == 201
 
         doc1 = temp_watch_dir / "notes.md"
-        doc1.write_text("# AnythingRouter RAG Doc\nHello world.", encoding="utf-8")
+        doc1.write_text("# Clearlane RAG Doc\nHello world.", encoding="utf-8")
 
         # First rescan uploads doc1
         r1 = client.post("/api/sync/rescan", json={"dry_run": False})
@@ -43,7 +43,7 @@ def test_sha256_dedup_identical_copy_and_rehash_on_modify(
 
         # Add identical copy -> must be marked deduplicated without uploading
         doc_copy = temp_watch_dir / "notes_copy.md"
-        doc_copy.write_text("# AnythingRouter RAG Doc\nHello world.", encoding="utf-8")
+        doc_copy.write_text("# Clearlane RAG Doc\nHello world.", encoding="utf-8")
         r2 = client.post("/api/sync/rescan", json={"dry_run": False})
         assert r2.status_code == 200
         assert upload_route.call_count == 1
@@ -54,7 +54,7 @@ def test_sha256_dedup_identical_copy_and_rehash_on_modify(
         assert by_path[str(doc_copy.resolve())]["status"] == "deduplicated"
 
         # Modify doc1 -> new SHA-256 -> must re-upload
-        doc1.write_text("# AnythingRouter RAG Doc\nUpdated content!", encoding="utf-8")
+        doc1.write_text("# Clearlane RAG Doc\nUpdated content!", encoding="utf-8")
         r3 = client.post("/api/sync/rescan", json={"dry_run": False})
         assert r3.status_code == 200
         assert upload_route.call_count == 2

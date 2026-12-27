@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { Check, Copy, Database, Lock, Save } from "lucide-react";
+import { Check, Copy, Database, Download, KeyRound, Lock, Save, Trash2, Upload } from "lucide-react";
 import { apiFetch, formatBytes } from "@/lib/api";
 
 interface SettingsPayload {
@@ -20,8 +20,26 @@ interface SettingsPayload {
   secrets: Record<string, { configured: boolean; prefix: string | null }>;
 }
 
+interface ApiKeyInfo {
+  id: string;
+  name: string;
+  key_prefix: string;
+  scopes_json: string;
+}
+
+interface RoleInfo {
+  id: string;
+  name: string;
+  permissions_json: string;
+}
+
 export default function SettingsPage() {
   const [settings, setSettings] = useState<SettingsPayload | null>(null);
+  const [apiKeys, setApiKeys] = useState<ApiKeyInfo[]>([]);
+  const [roles, setRoles] = useState<RoleInfo[]>([]);
+  const [newKeyName, setNewKeyName] = useState("");
+  const [createdKeyOnce, setCreatedKeyOnce] = useState<string | null>(null);
+  const [backupStatus, setBackupStatus] = useState<string | null>(null);
   const [anythingUrl, setAnythingUrl] = useState("");
   const [workspaceSlug, setWorkspaceSlug] = useState("");
   const [copied, setCopied] = useState(false);
@@ -31,8 +49,14 @@ export default function SettingsPage() {
 
   const load = useCallback(async () => {
     try {
-      const data = await apiFetch<SettingsPayload>("/api/settings");
+      const [data, keys, roleList] = await Promise.all([
+        apiFetch<SettingsPayload>("/api/settings"),
+        apiFetch<ApiKeyInfo[]>("/api/api-keys"),
+        apiFetch<RoleInfo[]>("/api/roles"),
+      ]);
       setSettings(data);
+      setApiKeys(keys);
+      setRoles(roleList);
       setAnythingUrl(data.anythingllm_base_url);
       setWorkspaceSlug(data.anythingllm_workspace_slug);
       setError(null);
@@ -92,7 +116,7 @@ export default function SettingsPage() {
         </div>
         <button
           onClick={copyBaseUrl}
-          className="inline-flex items-center gap-2 rounded-xl bg-[#D9A44E] px-4 py-2 text-xs font-semibold text-white hover:opacity-90"
+          className="inline-flex items-center gap-2 rounded-xl bg-[#D9A44E] px-4 py-2 text-xs font-semibold text-[#1D2129] hover:opacity-90"
         >
           {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
           {copied ? "Copied Base URL" : "Copy OpenAI Base URL"}
@@ -139,7 +163,7 @@ export default function SettingsPage() {
           <button
             type="submit"
             disabled={saving}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#D9A44E] px-4 py-2 text-xs font-semibold text-white hover:opacity-90"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#D9A44E] px-4 py-2 text-xs font-semibold text-[#1D2129] hover:opacity-90"
           >
             <Save className="h-3.5 w-3.5" />
             Save Settings
@@ -213,7 +237,7 @@ export default function SettingsPage() {
           <div className="liquid-glass-subtle p-4">
             <p className="text-[#6B7280]">Port Allocation &amp; Launch</p>
             <p className="font-mono-tech mt-1 text-[#1D2129]">
-              OFM: 18902 · AnythingRouter: 18900
+              OFM: 18902 · Clearlane: 18900
             </p>
             <p className="font-mono-tech mt-1 text-[11px] text-[#6B7280]">
               npm run start:standalone -- --port 18902 --no-lan
@@ -250,9 +274,119 @@ export default function SettingsPage() {
           </div>
         </div>
         <p className="font-mono-tech text-[11px] text-[#6B7280]">
-          DB Path: {settings?.db_path ?? "data/anything_router.db"} · Max Sync Size:{" "}
+          DB Path: {settings?.db_path ?? "data/clearlane.db"} · Max Sync Size:{" "}
           {settings?.max_sync_file_size_mb ?? 25} MB
         </p>
+      </div>
+
+      {/* Scoped API Keys & RBAC Roles */}
+      <div className="liquid-glass p-6 space-y-4">
+        <div className="flex items-center gap-2">
+          <KeyRound className="h-4 w-4 text-[#D9A44E]" />
+          <h2 className="text-base font-semibold text-[#1D2129]">
+            Scoped Developer API Keys &amp; RBAC Roles
+          </h2>
+        </div>
+        <div className="flex gap-2">
+          <input
+            value={newKeyName}
+            onChange={(e) => setNewKeyName(e.target.value)}
+            placeholder="Key name (e.g. AnythingLLM Client)"
+            className="flex-1 rounded-xl border border-white bg-white/80 px-3 py-2 text-xs text-[#1D2129]"
+          />
+          <button
+            type="button"
+            onClick={async () => {
+              if (!newKeyName.trim()) return;
+              const res = await apiFetch<{ key: string }>("/api/api-keys", {
+                method: "POST",
+                body: JSON.stringify({
+                  name: newKeyName.trim(),
+                  scopes: ["chat", "openai", "workspaces", "documents"],
+                }),
+              });
+              setCreatedKeyOnce(res.key);
+              setNewKeyName("");
+              await load();
+            }}
+            className="rounded-xl bg-[#D9A44E] px-4 py-2 text-xs font-semibold text-[#1D2129]"
+          >
+            Generate Scoped Key
+          </button>
+        </div>
+        {createdKeyOnce && (
+          <div className="liquid-glass-subtle border-[#D9A44E]/50 p-3 text-xs">
+            <p className="font-semibold text-[#1D2129]">Copy this key now (shown once):</p>
+            <p className="font-mono-tech mt-1 break-all text-[#1D2129]">{createdKeyOnce}</p>
+          </div>
+        )}
+        <div className="space-y-1.5">
+          {apiKeys.map((k) => (
+            <div key={k.id} className="liquid-glass-subtle flex items-center justify-between px-4 py-2 text-xs">
+              <div>
+                <span className="font-semibold text-[#1D2129]">{k.name}</span>
+                <span className="font-mono-tech ml-2 text-[#6B7280]">{k.key_prefix}***</span>
+              </div>
+              <button
+                type="button"
+                onClick={async () => {
+                  await apiFetch(`/api/api-keys/${k.id}`, { method: "DELETE" });
+                  await load();
+                }}
+                className="text-[#C83A32]"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          ))}
+        </div>
+        <div className="border-t border-white/80 pt-3">
+          <p className="mb-2 text-xs font-semibold text-[#6B7280]">Configured RBAC Roles ({roles.length})</p>
+          <div className="flex flex-wrap gap-2">
+            {roles.map((r) => (
+              <span key={r.id} className="liquid-glass-subtle px-3 py-1 text-xs font-medium text-[#1D2129]">
+                {r.name}
+              </span>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Secret-Free Backup & Restore */}
+      <div className="liquid-glass p-6 space-y-3">
+        <h2 className="text-base font-semibold text-[#1D2129]">
+          Secret-Free Backup &amp; Restore (.zip)
+        </h2>
+        <p className="text-xs text-[#6B7280]">
+          Exports workspaces, memories, router rules, flows, jobs, and lanes while strictly stripping all API keys, webhook secrets, and password hashes.
+        </p>
+        <div className="flex flex-wrap items-center gap-3">
+          <a
+            href="/api/backup/export"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#D9A44E] px-4 py-2 text-xs font-semibold text-[#1D2129]"
+          >
+            <Download className="h-3.5 w-3.5" />
+            Download Backup (.zip)
+          </a>
+          <label className="liquid-glass-subtle inline-flex cursor-pointer items-center gap-1.5 px-4 py-2 text-xs font-semibold text-[#1D2129]">
+            <Upload className="h-3.5 w-3.5 text-[#D9A44E]" />
+            Restore Backup (.zip)
+            <input
+              type="file"
+              accept=".zip"
+              className="hidden"
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                const fd = new FormData();
+                fd.append("file", file);
+                const res = await fetch("/api/backup/import", { method: "POST", body: fd });
+                setBackupStatus(res.ok ? "Backup restored cleanly." : "Backup restore failed.");
+              }}
+            />
+          </label>
+          {backupStatus && <span className="text-xs text-[#6B7280]">{backupStatus}</span>}
+        </div>
       </div>
     </div>
   );

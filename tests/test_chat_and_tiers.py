@@ -100,6 +100,7 @@ def test_ofm_wire_normalization_and_session_header(tmp_path, monkeypatch) -> Non
         captured_bodies: list[dict] = []
 
         with respx.mock(assert_all_called=False) as mock:
+
             def handler(request: httpx.Request) -> httpx.Response:
                 captured_headers.append(dict(request.headers))
                 captured_bodies.append(json.loads(request.content))
@@ -218,6 +219,7 @@ def test_chat_strict_limit_events_compact_and_mascot_persistence(tmp_path, monke
 
         captured_compact: list[dict] = []
         with respx.mock(assert_all_called=False) as mock:
+
             def ok_handler(request: httpx.Request) -> httpx.Response:
                 captured_compact.append(json.loads(request.content))
                 return httpx.Response(

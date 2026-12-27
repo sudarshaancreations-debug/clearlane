@@ -130,7 +130,9 @@ CREATE TABLE IF NOT EXISTS request_logs (
     completion_tokens INTEGER,
     total_tokens INTEGER,
     stream INTEGER NOT NULL DEFAULT 0,
-    error_summary TEXT
+    error_summary TEXT,
+    workspace_id TEXT,
+    estimated_cost_usd REAL NOT NULL DEFAULT 0.0
 );
 
 CREATE INDEX IF NOT EXISTS idx_request_logs_ts ON request_logs(timestamp DESC);
@@ -138,19 +140,26 @@ CREATE INDEX IF NOT EXISTS idx_request_logs_ts ON request_logs(timestamp DESC);
 CREATE TABLE IF NOT EXISTS chat_sessions (
     id TEXT PRIMARY KEY,
     title TEXT NOT NULL,
+    workspace_id TEXT NOT NULL DEFAULT 'default',
     selected_model TEXT NOT NULL,
     selected_lane TEXT NOT NULL,
     mascot_id TEXT NOT NULL DEFAULT 'orin',
     reasoning_effort TEXT NOT NULL DEFAULT 'medium',
     max_tokens INTEGER NOT NULL DEFAULT 2048,
     privacy_mode INTEGER NOT NULL DEFAULT 0,
+    is_forked_from TEXT,
+    sticky_lane_id TEXT,
+    sticky_model_id TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
 
+CREATE INDEX IF NOT EXISTS idx_chat_sessions_ws ON chat_sessions(workspace_id, updated_at DESC);
+
 CREATE TABLE IF NOT EXISTS chat_messages (
     id TEXT PRIMARY KEY,
     session_id TEXT NOT NULL,
+    parent_message_id TEXT,
     role TEXT NOT NULL,
     content TEXT NOT NULL,
     model_used TEXT,
@@ -160,17 +169,229 @@ CREATE TABLE IF NOT EXISTS chat_messages (
     prompt_tokens INTEGER,
     completion_tokens INTEGER,
     finish_reason TEXT,
+    rating INTEGER NOT NULL DEFAULT 0,
+    citations_json TEXT NOT NULL DEFAULT '[]',
+    attachments_json TEXT NOT NULL DEFAULT '[]',
+    tool_trace_json TEXT NOT NULL DEFAULT '[]',
     status TEXT NOT NULL DEFAULT 'ok',
     created_at TEXT NOT NULL,
     FOREIGN KEY(session_id) REFERENCES chat_sessions(id) ON DELETE CASCADE
 );
 
 CREATE INDEX IF NOT EXISTS idx_chat_messages_session ON chat_messages(session_id, created_at ASC);
+
+CREATE TABLE IF NOT EXISTS arena_votes (
+    id TEXT PRIMARY KEY,
+    prompt TEXT NOT NULL,
+    model_a TEXT NOT NULL,
+    lane_a TEXT NOT NULL,
+    model_b TEXT NOT NULL,
+    lane_b TEXT NOT NULL,
+    winner TEXT NOT NULL,
+    latency_a_ms REAL,
+    latency_b_ms REAL,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS workspaces (
+    id TEXT PRIMARY KEY,
+    slug TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    system_prompt TEXT NOT NULL DEFAULT '',
+    temperature REAL NOT NULL DEFAULT 0.7,
+    top_p REAL NOT NULL DEFAULT 1.0,
+    rag_top_k INTEGER NOT NULL DEFAULT 4,
+    rag_min_score REAL NOT NULL DEFAULT 0.0,
+    chat_mode TEXT NOT NULL DEFAULT 'chat',
+    router_id TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS workspace_documents (
+    id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL,
+    doc_key TEXT NOT NULL,
+    filename TEXT NOT NULL,
+    source_type TEXT NOT NULL,
+    source_path_or_url TEXT NOT NULL,
+    sha256 TEXT NOT NULL,
+    pinned INTEGER NOT NULL DEFAULT 0,
+    chunk_count INTEGER NOT NULL DEFAULT 0,
+    encoding TEXT DEFAULT 'utf-8',
+    embed_status TEXT NOT NULL DEFAULT 'indexed',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_ws_docs_ws ON workspace_documents(workspace_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS rag_chunks (
+    id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL,
+    doc_id TEXT NOT NULL,
+    doc_key TEXT NOT NULL,
+    filename TEXT NOT NULL,
+    chunk_index INTEGER NOT NULL,
+    content TEXT NOT NULL,
+    embedding_json TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_rag_chunks_ws ON rag_chunks(workspace_id, doc_id);
+
+CREATE TABLE IF NOT EXISTS memories (
+    id TEXT PRIMARY KEY,
+    workspace_id TEXT,
+    content TEXT NOT NULL,
+    source_message_id TEXT,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS prompt_templates (
+    id TEXT PRIMARY KEY,
+    command TEXT NOT NULL UNIQUE,
+    title TEXT NOT NULL,
+    template TEXT NOT NULL,
+    workspace_id TEXT,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS router_configs (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    sticky_thread INTEGER NOT NULL DEFAULT 1,
+    classifier_lane_id TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS router_rules (
+    id TEXT PRIMARY KEY,
+    router_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    priority INTEGER NOT NULL DEFAULT 1,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    match_mode TEXT NOT NULL DEFAULT 'ALL',
+    conditions_json TEXT NOT NULL DEFAULT '[]',
+    intent_prompt TEXT,
+    target_lane_id TEXT NOT NULL,
+    target_model_id TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS mcp_servers (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    transport TEXT NOT NULL,
+    command TEXT,
+    args_json TEXT NOT NULL DEFAULT '[]',
+    url TEXT,
+    env_json TEXT NOT NULL DEFAULT '{}',
+    timeout_s INTEGER NOT NULL DEFAULT 60,
+    forward_identity INTEGER NOT NULL DEFAULT 0,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    status TEXT NOT NULL DEFAULT 'stopped',
+    last_error TEXT,
+    disabled_tools_json TEXT NOT NULL DEFAULT '[]',
+    tools_cache_json TEXT NOT NULL DEFAULT '[]',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS flows (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    enabled INTEGER NOT NULL DEFAULT 1,
+    expose_as_tool INTEGER NOT NULL DEFAULT 0,
+    nodes_json TEXT NOT NULL DEFAULT '[]',
+    edges_json TEXT NOT NULL DEFAULT '[]',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS flow_runs (
+    id TEXT PRIMARY KEY,
+    flow_id TEXT NOT NULL,
+    status TEXT NOT NULL,
+    input_json TEXT NOT NULL,
+    output_json TEXT NOT NULL,
+    trace_json TEXT NOT NULL,
+    duration_ms REAL NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS meetings (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    transcript TEXT NOT NULL,
+    summary TEXT NOT NULL DEFAULT '',
+    decisions_json TEXT NOT NULL DEFAULT '[]',
+    audio_filename TEXT,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS meeting_action_items (
+    id TEXT PRIMARY KEY,
+    meeting_id TEXT NOT NULL,
+    description TEXT NOT NULL,
+    due_date TEXT,
+    completed INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS roles (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE,
+    permissions_json TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS users (
+    id TEXT PRIMARY KEY,
+    username TEXT NOT NULL UNIQUE,
+    password_hash TEXT NOT NULL,
+    role_id TEXT NOT NULL,
+    disabled INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS api_keys (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    key_prefix TEXT NOT NULL,
+    key_hash TEXT NOT NULL UNIQUE,
+    scopes_json TEXT NOT NULL,
+    workspace_allowlist_json TEXT NOT NULL DEFAULT '[]',
+    created_by TEXT,
+    created_at TEXT NOT NULL,
+    last_used_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS embeds (
+    id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    allowed_origins_json TEXT NOT NULL DEFAULT '["http://127.0.0.1:18900"]',
+    threads_enabled INTEGER NOT NULL DEFAULT 1,
+    rate_limit_rpm INTEGER NOT NULL DEFAULT 30,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS lane_pricing (
+    lane_id TEXT PRIMARY KEY,
+    input_per_1m REAL NOT NULL DEFAULT 0.0,
+    output_per_1m REAL NOT NULL DEFAULT 0.0,
+    updated_at TEXT NOT NULL
+);
 """
 
 
 class Database:
-    """Thread-safe SQLite WAL database wrapper for AnythingRouter."""
+    """Thread-safe SQLite WAL database wrapper for Clearlane."""
 
     def __init__(
         self,
@@ -197,8 +418,7 @@ class Database:
     def _ensure_columns(self) -> None:
         """Backwards-compatible column migrations for existing SQLite databases."""
         lane_cols = {
-            row["name"]
-            for row in self._conn.execute("PRAGMA table_info(lanes)").fetchall()
+            row["name"] for row in self._conn.execute("PRAGMA table_info(lanes)").fetchall()
         }
         if "is_public_free_pool" not in lane_cols:
             self._conn.execute(
@@ -210,16 +430,67 @@ class Database:
             )
         if "last_models_sync_at" not in lane_cols:
             self._conn.execute("ALTER TABLE lanes ADD COLUMN last_models_sync_at TEXT")
+
+        job_cols = {row["name"] for row in self._conn.execute("PRAGMA table_info(jobs)").fetchall()}
+        for col_def in (
+            ("job_type", "TEXT NOT NULL DEFAULT 'system'"),
+            ("workspace_id", "TEXT"),
+            ("prompt_template", "TEXT"),
+            ("model_id", "TEXT"),
+            ("lane_id", "TEXT"),
+            ("privacy_mode", "INTEGER NOT NULL DEFAULT 0"),
+            ("allowed_tools_json", "TEXT NOT NULL DEFAULT '[]'"),
+        ):
+            if col_def[0] not in job_cols:
+                self._conn.execute(f"ALTER TABLE jobs ADD COLUMN {col_def[0]} {col_def[1]}")
+
+        jr_cols = {
+            row["name"] for row in self._conn.execute("PRAGMA table_info(job_runs)").fetchall()
+        }
+        for col_def in (
+            ("output_text", "TEXT"),
+            ("tool_trace_json", "TEXT NOT NULL DEFAULT '[]'"),
+            ("export_files_json", "TEXT NOT NULL DEFAULT '[]'"),
+        ):
+            if col_def[0] not in jr_cols:
+                self._conn.execute(f"ALTER TABLE job_runs ADD COLUMN {col_def[0]} {col_def[1]}")
+
+        sess_cols = {
+            row["name"] for row in self._conn.execute("PRAGMA table_info(chat_sessions)").fetchall()
+        }
+        for col_def in (
+            ("workspace_id", "TEXT NOT NULL DEFAULT 'default'"),
+            ("is_forked_from", "TEXT"),
+            ("sticky_lane_id", "TEXT"),
+            ("sticky_model_id", "TEXT"),
+        ):
+            if col_def[0] not in sess_cols:
+                self._conn.execute(
+                    f"ALTER TABLE chat_sessions ADD COLUMN {col_def[0]} {col_def[1]}"
+                )
+
+        msg_cols = {
+            row["name"] for row in self._conn.execute("PRAGMA table_info(chat_messages)").fetchall()
+        }
+        for col_def in (
+            ("parent_message_id", "TEXT"),
+            ("rating", "INTEGER NOT NULL DEFAULT 0"),
+            ("citations_json", "TEXT NOT NULL DEFAULT '[]'"),
+            ("attachments_json", "TEXT NOT NULL DEFAULT '[]'"),
+            ("tool_trace_json", "TEXT NOT NULL DEFAULT '[]'"),
+        ):
+            if col_def[0] not in msg_cols:
+                self._conn.execute(
+                    f"ALTER TABLE chat_messages ADD COLUMN {col_def[0]} {col_def[1]}"
+                )
         sync_cols = {
-            row["name"]
-            for row in self._conn.execute("PRAGMA table_info(sync_hashes)").fetchall()
+            row["name"] for row in self._conn.execute("PRAGMA table_info(sync_hashes)").fetchall()
         }
         if "document_location" not in sync_cols:
             self._conn.execute("ALTER TABLE sync_hashes ADD COLUMN document_location TEXT")
 
         req_cols = {
-            row["name"]
-            for row in self._conn.execute("PRAGMA table_info(request_logs)").fetchall()
+            row["name"] for row in self._conn.execute("PRAGMA table_info(request_logs)").fetchall()
         }
         if "effort_status" not in req_cols:
             self._conn.execute(
@@ -409,6 +680,35 @@ class Database:
                     """,
                     (*job, now),
                 )
+
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO workspaces (
+                    id, slug, name, system_prompt, created_at, updated_at
+                ) VALUES ('default', 'default', 'Default Workspace',
+                    'You are a helpful local-first AI assistant.', ?, ?)
+                """,
+                (now, now),
+            )
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO roles (id, name, permissions_json, created_at)
+                VALUES (
+                    'admin',
+                    'Admin',
+                    '["workspaces.manage","documents.manage","chats.view_all","embeds.manage","mcp.manage","users.manage","events.view","roles.manage"]',
+                    ?
+                )
+                """,
+                (now,),
+            )
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO roles (id, name, permissions_json, created_at)
+                VALUES ('member', 'Member', '["chats.view_all","documents.manage"]', ?)
+                """,
+                (now,),
+            )
 
     def get_setting(self, key: str, default: str = "") -> str:
         row = self.query_one("SELECT value FROM settings WHERE key = ?", (key,))

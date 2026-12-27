@@ -3,7 +3,7 @@ import "./globals.css";
 import { AppShell } from "@/components/AppShell";
 
 export const metadata: Metadata = {
-  title: "AnythingRouter — Local AI Gateway & RAG Companion",
+  title: "Clearlane — Local AI Gateway & RAG Companion",
   description:
     "MIT-licensed local-first OpenAI-compatible multi-lane AI gateway and RAG companion for AnythingLLM.",
 };
